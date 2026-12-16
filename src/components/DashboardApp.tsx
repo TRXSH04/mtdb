@@ -794,41 +794,48 @@ export function DashboardApp() {
         {/* Soft Pill Top Navigation Bar */}
         <header className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div
-              className="w-9 h-9 rounded-2xl flex items-center justify-center bg-main"
-              aria-hidden
+            <button
+              type="button"
+              onClick={() => setActiveTab("overview")}
+              className="flex items-center gap-3 text-left group transition-transform active:scale-95"
+              title="Go to Overview"
             >
-              <Keyboard className="w-4 h-4" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-bold font-mono-num tracking-tight">
-                  mtdb
-                </h1>
-                {store.settings.demoMode && (
-                  <span
-                    className="text-[11px] font-mono-num px-2 py-0.5 rounded-full"
-                    style={{
-                      backgroundColor:
-                        "color-mix(in srgb, var(--main-color) 16%, transparent)",
-                      color: "var(--main-color)",
-                    }}
-                  >
-                    demo
-                  </span>
-                )}
+              <div
+                className="w-9 h-9 rounded-2xl flex items-center justify-center bg-main transition-transform group-hover:scale-105"
+                aria-hidden
+              >
+                <Keyboard className="w-4 h-4" />
               </div>
-              <div className="text-xs text-sub">
-                {store.lastSyncAt && !store.settings.demoMode
-                  ? `Synced ${new Date(store.lastSyncAt).toLocaleTimeString([], {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}`
-                  : store.settings.demoMode
-                  ? "Previewing sample typing data"
-                  : "Connect ApeKey to sync"}
+              <div>
+                <div className="flex items-center gap-2">
+                  <h1 className="text-base font-bold font-mono-num tracking-tight group-hover:text-main transition-colors">
+                    mtdb
+                  </h1>
+                  {store.settings.demoMode && (
+                    <span
+                      className="text-[11px] font-mono-num px-2 py-0.5 rounded-full"
+                      style={{
+                        backgroundColor:
+                          "color-mix(in srgb, var(--main-color) 16%, transparent)",
+                        color: "var(--main-color)",
+                      }}
+                    >
+                      demo
+                    </span>
+                  )}
+                </div>
+                <div className="text-xs text-sub">
+                  {store.lastSyncAt && !store.settings.demoMode
+                    ? `Synced ${new Date(store.lastSyncAt).toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}`
+                    : store.settings.demoMode
+                    ? "Previewing sample typing data"
+                    : "Connect ApeKey to sync"}
+                </div>
               </div>
-            </div>
+            </button>
           </div>
 
           <nav className="flex items-center gap-1 p-1.5 rounded-full overflow-x-auto max-w-full surface-card">
