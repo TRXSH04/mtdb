@@ -637,6 +637,17 @@ export function DashboardApp() {
     [commitStore, showToast]
   );
 
+  const handleUpdateGoal = useCallback(
+    async (id: string, patch: Omit<PersonalGoal, "id" | "createdAt">) => {
+      commitStore((prev) => ({
+        ...prev,
+        goals: prev.goals.map((g) => (g.id === id ? { ...g, ...patch } : g)),
+      }));
+      showToast(`Updated goal: ${patch.title}`);
+    },
+    [commitStore, showToast]
+  );
+
   const handleDeleteGoal = useCallback(
     async (id: string) => {
       commitStore((prev) => ({
@@ -1032,6 +1043,7 @@ export function DashboardApp() {
                 <GoalsSection
                   goalProgress={goalProgress}
                   onAddGoal={handleAddGoal}
+                  onUpdateGoal={handleUpdateGoal}
                   onDeleteGoal={handleDeleteGoal}
                   onRequestConfirm={setConfirmReq}
                 />
