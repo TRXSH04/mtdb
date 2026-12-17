@@ -2,7 +2,7 @@ node_modules/
 .next/
 .vercel/
 out/
-data/
+/data/
 .env
 .env.local
 *.log
