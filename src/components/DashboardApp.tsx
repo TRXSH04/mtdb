@@ -14,6 +14,7 @@ import {
   Target,
   Terminal,
   TrendingUp,
+  Users,
 } from "lucide-react";
 import type {
   CustomBackgroundSettings,
@@ -29,6 +30,7 @@ import {
   computePbMatrix,
   getModeLabel,
 } from "@/lib/analytics";
+import { computeAchievements } from "@/lib/achievements";
 import { applyThemeToDocument, getThemeByName } from "@/lib/themes";
 import { applyFontToDocument, getFontById } from "@/lib/fonts";
 import { generateDemoData } from "@/lib/demoData";
@@ -52,6 +54,7 @@ import { OverviewSection } from "@/components/OverviewSection";
 import { ProgressSection } from "@/components/ProgressSection";
 import { HistorySection } from "@/components/HistorySection";
 import { GoalsSection } from "@/components/GoalsSection";
+import { CompareSection } from "@/components/CompareSection";
 import { SettingsModal } from "@/components/SettingsModal";
 import { ShareCardModal } from "@/components/ShareCardModal";
 import { WelcomeModal } from "@/components/WelcomeModal";
@@ -90,6 +93,12 @@ const TABS: Array<{
     label: "Goals",
     shortcut: "4",
     icon: <Target className="w-3.5 h-3.5" />,
+  },
+  {
+    id: "compare",
+    label: "Compare",
+    shortcut: "5",
+    icon: <Users className="w-3.5 h-3.5" />,
   },
 ];
 
@@ -397,6 +406,7 @@ export function DashboardApp() {
       else if (key === "2") setActiveTab("progress");
       else if (key === "3") setActiveTab("history");
       else if (key === "4") setActiveTab("goals");
+      else if (key === "5") setActiveTab("compare");
       else if (key === "r") {
         e.preventDefault();
         void handleSync(false);
@@ -725,6 +735,10 @@ export function DashboardApp() {
     () => computeGoalProgress(store?.goals ?? [], activeResults),
     [store?.goals, activeResults]
   );
+  const achievements = useMemo(
+    () => computeAchievements(activeResults),
+    [activeResults]
+  );
 
   const inspectTestById = useCallback(
     (id: string) => {
@@ -1049,10 +1063,49 @@ export function DashboardApp() {
               {activeTab === "goals" && (
                 <GoalsSection
                   goalProgress={goalProgress}
+                  achievements={achievements}
                   onAddGoal={handleAddGoal}
                   onUpdateGoal={handleUpdateGoal}
                   onDeleteGoal={handleDeleteGoal}
                   onRequestConfirm={setConfirmReq}
+                />
+              )}
+
+              {activeTab === "compare" && (
+                <CompareSection
+                  profile={activeProfile}
+                  kpis={computeOverviewKpis(activeResults)}
+                  results={activeResults}
+                  recentUsers={store.settings.recentComparedUsers ?? []}
+                  onSaveRecentUser={(username) => {
+                    commitStore((prev) => {
+                      const existing = prev.settings.recentComparedUsers ?? [];
+                      const next = [
+                        username,
+                        ...existing.filter(
+                          (u) => u.toLowerCase() !== username.toLowerCase()
+                        ),
+                      ].slice(0, 6);
+                      return {
+                        ...prev,
+                        settings: {
+                          ...prev.settings,
+                          recentComparedUsers: next,
+                        },
+                      };
+                    });
+                  }}
+                  onRemoveRecentUser={(username) => {
+                    commitStore((prev) => ({
+                      ...prev,
+                      settings: {
+                        ...prev.settings,
+                        recentComparedUsers: (
+                          prev.settings.recentComparedUsers ?? []
+                        ).filter((u) => u !== username),
+                      },
+                    }));
+                  }}
                 />
               )}
             </motion.div>
@@ -1068,6 +1121,7 @@ export function DashboardApp() {
         onSelectTab={setActiveTab}
         currentTheme={store.settings.theme}
         customThemes={store.customThemes}
+        favoriteThemes={store.settings.favoriteThemes ?? []}
         onSelectTheme={(name) => {
           commitStore((prev) => ({
             ...prev,
@@ -1138,6 +1192,19 @@ export function DashboardApp() {
             settings: { ...prev.settings, theme: name },
           }))
         }
+        onToggleFavoriteTheme={(name) => {
+          commitStore((prev) => {
+            const cur = prev.settings.favoriteThemes ?? [];
+            const exists = cur.includes(name);
+            const next = exists
+              ? cur.filter((t) => t !== name)
+              : [name, ...cur];
+            return {
+              ...prev,
+              settings: { ...prev.settings, favoriteThemes: next },
+            };
+          });
+        }}
         onSaveCustomTheme={(newTheme) => {
           commitStore((prev) => ({
             ...prev,

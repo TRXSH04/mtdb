@@ -2,13 +2,15 @@
 
 import React, { useState } from "react";
 import { motion } from "framer-motion";
-import { CheckCircle2, Pencil, Plus, Target, Trash2 } from "lucide-react";
+import { Award, CheckCircle2, Lock, Pencil, Plus, Target, Trash2 } from "lucide-react";
 import type { GoalProgress } from "@/lib/analytics";
+import type { AchievementBadge } from "@/lib/achievements";
 import type { PersonalGoal } from "@/types/mtdb";
 import type { ConfirmDialogRequest } from "@/components/ConfirmModal";
 
 interface GoalsSectionProps {
   goalProgress: GoalProgress[];
+  achievements: AchievementBadge[];
   onAddGoal: (goal: Omit<PersonalGoal, "id" | "createdAt">) => Promise<void>;
   onUpdateGoal: (
     id: string,
@@ -20,6 +22,7 @@ interface GoalsSectionProps {
 
 export function GoalsSection({
   goalProgress,
+  achievements,
   onAddGoal,
   onUpdateGoal,
   onDeleteGoal,
@@ -413,6 +416,85 @@ export function GoalsSection({
             );
           })
         )}
+      </section>
+
+      {/* Achievements & Milestone Badges (#5) */}
+      <section className="surface-card rounded-3xl p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Award className="w-4 h-4 text-main" />
+            <div>
+              <h2 className="text-base font-semibold">
+                Achievements & Milestones
+              </h2>
+              <p className="text-xs text-sub">
+                Unlocked automatically from your typing history
+              </p>
+            </div>
+          </div>
+          <span
+            className="text-xs font-mono-num px-3 py-1 rounded-full"
+            style={{
+              backgroundColor:
+                "color-mix(in srgb, var(--main-color) 16%, transparent)",
+              color: "var(--main-color)",
+            }}
+          >
+            {achievements.filter((a) => a.unlocked).length} /{" "}
+            {achievements.length} unlocked
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {achievements.map((badge) => (
+            <div
+              key={badge.id}
+              className="rounded-2xl p-4 border flex items-start justify-between gap-3 transition-all"
+              style={{
+                backgroundColor: badge.unlocked
+                  ? "color-mix(in srgb, var(--main-color) 10%, var(--bg-color))"
+                  : "color-mix(in srgb, var(--bg-color) 52%, transparent)",
+                borderColor: badge.unlocked
+                  ? "color-mix(in srgb, var(--main-color) 38%, transparent)"
+                  : undefined,
+                opacity: badge.unlocked ? 1 : 0.62,
+              }}
+            >
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-1.5">
+                  {badge.unlocked ? (
+                    <Award className="w-3.5 h-3.5 text-main shrink-0" />
+                  ) : (
+                    <Lock className="w-3.5 h-3.5 text-sub shrink-0" />
+                  )}
+                  <h3
+                    className={`text-sm font-semibold truncate ${
+                      badge.unlocked ? "text-main" : ""
+                    }`}
+                  >
+                    {badge.title}
+                  </h3>
+                </div>
+                <p className="text-xs text-sub leading-relaxed">
+                  {badge.description}
+                </p>
+              </div>
+              <span
+                className="text-[11px] font-mono-num px-2 py-0.5 rounded-full shrink-0"
+                style={{
+                  backgroundColor: badge.unlocked
+                    ? "color-mix(in srgb, var(--main-color) 18%, transparent)"
+                    : "var(--sub-alt-color)",
+                  color: badge.unlocked
+                    ? "var(--main-color)"
+                    : "var(--sub-color)",
+                }}
+              >
+                {badge.progressText}
+              </span>
+            </div>
+          ))}
+        </div>
       </section>
     </div>
   );

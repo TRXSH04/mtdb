@@ -87,6 +87,8 @@ export interface AppSettings {
   demoMode: boolean;
   autoSyncMinutes: number;
   hasSeenIntro?: boolean;
+  favoriteThemes?: string[];
+  recentComparedUsers?: string[];
 }
 
 export interface StoreData {

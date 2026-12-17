@@ -19,6 +19,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   demoMode: true,
   autoSyncMinutes: 5,
   hasSeenIntro: false,
+  favoriteThemes: [],
+  recentComparedUsers: [],
 };
 
 export function createInitialStoreData(): StoreData {

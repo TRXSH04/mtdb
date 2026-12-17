@@ -14,6 +14,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Star,
   Trash2,
   Type,
   Upload,
@@ -44,6 +45,7 @@ interface SettingsModalProps {
   onSaveApeKeyAndSync: (apeKey: string, fullSync?: boolean) => Promise<void>;
   onClearApeKey: () => void;
   onSelectTheme: (themeName: string) => void;
+  onToggleFavoriteTheme: (themeName: string) => void;
   onSaveCustomTheme: (theme: ThemeDefinition) => void;
   onDeleteCustomTheme: (theme: ThemeDefinition) => void;
   onSelectFont: (fontId: string) => void;
@@ -88,6 +90,7 @@ export function SettingsModal({
   onSaveApeKeyAndSync,
   onClearApeKey,
   onSelectTheme,
+  onToggleFavoriteTheme,
   onSaveCustomTheme,
   onDeleteCustomTheme,
   onSelectFont,
@@ -139,13 +142,25 @@ export function SettingsModal({
     [customThemes]
   );
 
+  const favoriteSet = useMemo(
+    () => new Set(settings.favoriteThemes ?? []),
+    [settings.favoriteThemes]
+  );
+
   const filteredThemes = useMemo(() => {
     const q = themeQuery.trim().toLowerCase();
-    if (!q) return allThemes;
-    return allThemes.filter(
-      (t) => t.label.toLowerCase().includes(q) || t.name.includes(q)
-    );
-  }, [allThemes, themeQuery]);
+    const list = q
+      ? allThemes.filter(
+          (t) => t.label.toLowerCase().includes(q) || t.name.includes(q)
+        )
+      : allThemes;
+    // Pin favorite themes at the very top
+    return [...list].sort((a, b) => {
+      const aFav = favoriteSet.has(a.name) ? 0 : 1;
+      const bFav = favoriteSet.has(b.name) ? 0 : 1;
+      return aFav - bFav;
+    });
+  }, [allThemes, themeQuery, favoriteSet]);
 
   const handleOpenThemeEditor = () => {
     if (!showThemeEditor) {
@@ -847,12 +862,13 @@ export function SettingsModal({
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {filteredThemes.map((t) => {
                     const active = t.name === settings.theme;
+                    const isFav = favoriteSet.has(t.name);
                     return (
                       <div key={t.name} className="relative group">
                         <button
                           type="button"
                           onClick={() => onSelectTheme(t.name)}
-                          className="w-full flex items-center justify-between gap-2 px-3.5 py-2 rounded-2xl text-xs font-mono-num transition-all border text-left hover:scale-[1.02] active:scale-[0.98]"
+                          className="w-full flex items-center justify-between gap-2 pl-3 pr-8 py-2 rounded-2xl text-xs font-mono-num transition-all border text-left hover:scale-[1.02] active:scale-[0.98]"
                           style={{
                             backgroundColor: t.bgColor,
                             color: t.textColor,
@@ -875,6 +891,28 @@ export function SettingsModal({
                               style={{ backgroundColor: t.subColor }}
                             />
                           </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleFavoriteTheme(t.name);
+                          }}
+                          className={`absolute top-1/2 -translate-y-1/2 right-2 p-1 rounded-full transition-opacity ${
+                            isFav
+                              ? "opacity-100"
+                              : "opacity-0 group-hover:opacity-80"
+                          }`}
+                          style={{ color: t.mainColor }}
+                          title={isFav ? "Unpin favorite" : "Pin favorite theme"}
+                          aria-label={
+                            isFav ? "Unpin favorite" : "Pin favorite theme"
+                          }
+                        >
+                          <Star
+                            className="w-3.5 h-3.5"
+                            fill={isFav ? "currentColor" : "none"}
+                          />
                         </button>
                         {t.isCustom && (
                           <button

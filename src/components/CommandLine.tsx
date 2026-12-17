@@ -20,6 +20,7 @@ import {
   Target,
   TrendingUp,
   Type,
+  Users,
 } from "lucide-react";
 import {
   applyThemeToDocument,
@@ -37,7 +38,12 @@ import type {
   ThemeDefinition,
 } from "@/types/mtdb";
 
-export type DashboardTab = "overview" | "progress" | "history" | "goals";
+export type DashboardTab =
+  | "overview"
+  | "progress"
+  | "history"
+  | "goals"
+  | "compare";
 
 type SubMenu = "root" | "theme" | "font" | "preset" | "background" | "mode";
 
@@ -62,6 +68,7 @@ interface CommandLineProps {
   onSelectTab: (tab: DashboardTab) => void;
   currentTheme: string;
   customThemes: ThemeDefinition[];
+  favoriteThemes: string[];
   onSelectTheme: (themeName: string) => void;
   currentFont: string;
   onSelectFont: (fontId: string) => void;
@@ -101,6 +108,7 @@ export function CommandLine({
   onSelectTab,
   currentTheme,
   customThemes,
+  favoriteThemes,
   onSelectTheme,
   currentFont,
   onSelectFont,
@@ -126,10 +134,14 @@ export function CommandLine({
   const savedThemeRef = useRef<string>(currentTheme);
   const savedFontRef = useRef<string>(currentFont);
 
-  const allThemes = useMemo(
-    () => getAllThemes(customThemes),
-    [customThemes]
-  );
+  const allThemes = useMemo(() => {
+    const favSet = new Set(favoriteThemes);
+    return [...getAllThemes(customThemes)].sort((a, b) => {
+      const aFav = favSet.has(a.name) ? 0 : 1;
+      const bFav = favSet.has(b.name) ? 0 : 1;
+      return aFav - bFav;
+    });
+  }, [customThemes, favoriteThemes]);
 
   useEffect(() => {
     if (open) {
@@ -145,16 +157,20 @@ export function CommandLine({
     }
   }, [open, currentTheme, currentFont, customThemes]);
 
-  const themeCommands: CommandItem[] = useMemo(
-    () =>
-      allThemes.map((t) => ({
+  const themeCommands: CommandItem[] = useMemo(() => {
+    const favSet = new Set(favoriteThemes);
+    return allThemes.map((t) => {
+      const isFav = favSet.has(t.name);
+      return {
         id: `theme-${t.name}`,
         group: "Theme",
-        label: t.label,
-        searchText: `theme ${t.label} ${t.name}${t.isCustom ? " custom" : ""}`,
+        label: isFav ? `★ ${t.label}` : t.label,
+        searchText: `theme ${t.label} ${t.name}${t.isCustom ? " custom" : ""}${isFav ? " favorite pinned star" : ""}`,
         hint:
           t.name === currentTheme
             ? "active"
+            : isFav
+            ? "pinned"
             : t.isCustom
             ? "custom"
             : undefined,
@@ -165,9 +181,9 @@ export function CommandLine({
           onSelectTheme(t.name);
           onClose();
         },
-      })),
-    [allThemes, currentTheme, onSelectTheme, onClose]
-  );
+      };
+    });
+  }, [allThemes, favoriteThemes, currentTheme, onSelectTheme, onClose]);
 
   const fontCommands: CommandItem[] = useMemo(
     () =>
@@ -386,12 +402,23 @@ export function CommandLine({
       },
       {
         id: "cmd-tab-goals",
-        label: "Goals & PB Tracker",
-        searchText: "go to goals targets wpm tracker",
+        label: "Goals & Badges",
+        searchText: "go to goals targets wpm tracker badges achievements",
         active: activeTab === "goals",
         icon: <Target className="w-3.5 h-3.5" />,
         action: () => {
           onSelectTab("goals");
+          onClose();
+        },
+      },
+      {
+        id: "cmd-tab-compare",
+        label: "Compare with Friend",
+        searchText: "go to compare friend profile username head to head",
+        active: activeTab === "compare",
+        icon: <Users className="w-3.5 h-3.5" />,
+        action: () => {
+          onSelectTab("compare");
           onClose();
         },
       },
