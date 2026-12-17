@@ -6,12 +6,15 @@ import {
   ArrowUpRight,
   ChevronRight,
   Flame,
+  KeyRound,
   Target,
   Trophy,
+  User,
+  X,
 } from "lucide-react";
 import type { GoalProgress, OverviewKpis, PbMatrixRow } from "@/lib/analytics";
 import type { DashboardTab } from "@/components/CommandLine";
-import type { MonkeyTypeResult } from "@/types/mtdb";
+import type { MonkeyTypeResult, PublicProfilePreview } from "@/types/mtdb";
 import { motion } from "framer-motion";
 import { ActivityHeatmap } from "@/components/ActivityHeatmap";
 import { AnimatedNumber } from "@/components/AnimatedNumber";
@@ -21,6 +24,9 @@ interface OverviewSectionProps {
   kpis: OverviewKpis;
   pbMatrix: PbMatrixRow[];
   goalProgress: GoalProgress[];
+  publicPreview?: PublicProfilePreview | null;
+  onOpenWelcome?: () => void;
+  onExitPublicPreview?: () => void;
   onNavigate: (tab: DashboardTab) => void;
   onInspectMode: (modeFilter: string) => void;
   onInspectTestById: (id: string) => void;
@@ -38,6 +44,9 @@ export function OverviewSection({
   kpis,
   pbMatrix,
   goalProgress,
+  publicPreview,
+  onOpenWelcome,
+  onExitPublicPreview,
   onNavigate,
   onInspectMode,
   onInspectTestById,
@@ -58,8 +67,74 @@ export function OverviewSection({
     });
   }, [pbMatrix, matrixMode, matrixLang]);
 
+  const isPublicPreview = Boolean(publicPreview);
+
   return (
     <div className="space-y-6">
+      {/* Public Profile Preview Banner */}
+      {publicPreview && (
+        <section
+          className="surface-card rounded-3xl px-5 py-4 flex flex-wrap items-center justify-between gap-3 border"
+          style={{
+            borderColor:
+              "color-mix(in srgb, var(--main-color) 32%, transparent)",
+          }}
+        >
+          <div className="flex items-center gap-3">
+            <div
+              className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0"
+              style={{
+                backgroundColor:
+                  "color-mix(in srgb, var(--main-color) 16%, transparent)",
+                color: "var(--main-color)",
+              }}
+            >
+              <User className="w-4 h-4" />
+            </div>
+            <div>
+              <div className="text-sm font-semibold flex flex-wrap items-center gap-2">
+                <span>Public Profile: {publicPreview.name}</span>
+                {publicPreview.maxStreak > 0 && (
+                  <span className="text-[11px] font-mono-num text-sub">
+                    · max streak {publicPreview.maxStreak}d
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-sub mt-0.5">
+                MonkeyType&apos;s public API only exposes PBs, streak &amp;
+                totals. Connect an ApeKey or import CSV to unlock full history,
+                heatmap &amp; progress charts.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {onOpenWelcome && (
+              <button
+                type="button"
+                onClick={onOpenWelcome}
+                className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-main inline-flex items-center gap-1.5 transition-all active:scale-95"
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>Connect ApeKey / CSV</span>
+              </button>
+            )}
+            {onExitPublicPreview && (
+              <button
+                type="button"
+                onClick={onExitPublicPreview}
+                className="px-3 py-1.5 rounded-full text-xs font-medium border hover:border-[color:var(--main-color)] text-sub hover:text-[color:var(--text-color)] inline-flex items-center gap-1 transition-all active:scale-95"
+                style={{ backgroundColor: "var(--bg-color)" }}
+                title="Exit public preview"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Exit</span>
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
       {/* Primary KPI Strip */}
       <section className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <button
@@ -85,7 +160,7 @@ export function OverviewSection({
         <div className="surface-card rounded-3xl p-5">
           <div className="flex items-center justify-between text-xs text-sub mb-2">
             <span>Last 10 avg</span>
-            {kpis.wpmTrendDelta !== 0 && (
+            {!isPublicPreview && kpis.wpmTrendDelta !== 0 && (
               <span
                 className="inline-flex items-center gap-0.5 font-mono-num text-xs px-2 py-0.5 rounded-full"
                 style={{
@@ -109,35 +184,62 @@ export function OverviewSection({
               </span>
             )}
           </div>
-          <div className="text-3xl font-mono-num font-bold">
-            <AnimatedNumber value={kpis.recentAvgWpm} decimals={1} />
-            <span className="text-xs font-normal text-sub ml-1.5">wpm</span>
-          </div>
-          <div className="text-xs text-sub mt-1.5">
-            All-time avg {kpis.avgWpm} wpm
-          </div>
+          {isPublicPreview ? (
+            <>
+              <div className="text-3xl font-mono-num font-bold text-sub">—</div>
+              <div className="text-xs text-sub mt-1.5">Requires ApeKey / CSV</div>
+            </>
+          ) : (
+            <>
+              <div className="text-3xl font-mono-num font-bold">
+                <AnimatedNumber value={kpis.recentAvgWpm} decimals={1} />
+                <span className="text-xs font-normal text-sub ml-1.5">wpm</span>
+              </div>
+              <div className="text-xs text-sub mt-1.5">
+                All-time avg {kpis.avgWpm} wpm
+              </div>
+            </>
+          )}
         </div>
 
         <div className="surface-card rounded-3xl p-5">
           <div className="text-xs text-sub mb-2">Accuracy</div>
-          <div className="text-3xl font-mono-num font-bold">
-            <AnimatedNumber value={kpis.recentAvgAcc} decimals={1} />
-            <span className="text-base font-normal text-sub">%</span>
-          </div>
-          <div className="text-xs text-sub mt-1.5">
-            All-time {kpis.avgAcc}%
-          </div>
+          {isPublicPreview && kpis.recentAvgAcc === 0 ? (
+            <>
+              <div className="text-3xl font-mono-num font-bold text-sub">—</div>
+              <div className="text-xs text-sub mt-1.5">No public PBs yet</div>
+            </>
+          ) : (
+            <>
+              <div className="text-3xl font-mono-num font-bold">
+                <AnimatedNumber value={kpis.recentAvgAcc} decimals={1} />
+                <span className="text-base font-normal text-sub">%</span>
+              </div>
+              <div className="text-xs text-sub mt-1.5">
+                {isPublicPreview ? "Avg across public PBs" : `All-time ${kpis.avgAcc}%`}
+              </div>
+            </>
+          )}
         </div>
 
         <div className="surface-card rounded-3xl p-5">
           <div className="text-xs text-sub mb-2">Consistency</div>
-          <div className="text-3xl font-mono-num font-bold">
-            <AnimatedNumber value={kpis.avgConsistency} decimals={1} />
-            <span className="text-base font-normal text-sub">%</span>
-          </div>
-          <div className="text-xs text-sub mt-1.5">
-            Across {kpis.totalTests} tests
-          </div>
+          {isPublicPreview ? (
+            <>
+              <div className="text-3xl font-mono-num font-bold text-sub">—</div>
+              <div className="text-xs text-sub mt-1.5">Requires ApeKey / CSV</div>
+            </>
+          ) : (
+            <>
+              <div className="text-3xl font-mono-num font-bold">
+                <AnimatedNumber value={kpis.avgConsistency} decimals={1} />
+                <span className="text-base font-normal text-sub">%</span>
+              </div>
+              <div className="text-xs text-sub mt-1.5">
+                Across {kpis.totalTests} tests
+              </div>
+            </>
+          )}
         </div>
 
         <div className="surface-card rounded-3xl p-5 col-span-2 lg:col-span-1">
@@ -154,8 +256,8 @@ export function OverviewSection({
         </div>
       </section>
 
-      {/* Activity Heatmap */}
-      <ActivityHeatmap results={results} />
+      {/* Activity Heatmap (hidden in public preview since public API lacks run timestamps) */}
+      {!isPublicPreview && <ActivityHeatmap results={results} />}
 
       {/* Active Goals (Full Width) */}
       <section className="surface-card rounded-3xl p-5 sm:p-6 space-y-4">
@@ -317,9 +419,21 @@ export function OverviewSection({
                 filteredPb.map((row) => (
                   <tr
                     key={row.key}
-                    onClick={() => onInspectMode(`${row.mode}:${row.mode2}`)}
-                    className="hover:bg-white/[0.04] transition-colors cursor-pointer"
-                    title={`Open ${row.mode} ${row.mode2} in Progress`}
+                    onClick={() => {
+                      if (!isPublicPreview) {
+                        onInspectMode(`${row.mode}:${row.mode2}`);
+                      }
+                    }}
+                    className={`transition-colors ${
+                      isPublicPreview
+                        ? "hover:bg-white/[0.02]"
+                        : "hover:bg-white/[0.04] cursor-pointer"
+                    }`}
+                    title={
+                      isPublicPreview
+                        ? "Connect ApeKey or CSV to inspect mode progress"
+                        : `Open ${row.mode} ${row.mode2} in Progress`
+                    }
                   >
                     <td className="py-3.5 px-6 font-mono-num font-medium">
                       {row.mode === "time"

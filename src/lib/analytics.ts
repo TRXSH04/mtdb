@@ -110,6 +110,27 @@ export interface ScatterPoint {
   isPb: boolean;
 }
 
+export interface StaminaPoint {
+  label: string;
+  mode2: string;
+  avgWpm: number;
+  bestWpm: number;
+  avgAcc: number;
+  avgConsistency: number;
+  tests: number;
+  retentionPct: number;
+}
+
+export interface StaminaSummary {
+  kind: "time" | "words";
+  points: StaminaPoint[];
+  staminaScore: number | null;
+  dropOffWpm: number | null;
+  shortestLabel: string | null;
+  longestLabel: string | null;
+  verdict: string;
+}
+
 function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
@@ -637,4 +658,98 @@ export function computeGoalProgress(
       achieved,
     };
   });
+}
+
+export function computeStaminaAnalysis(
+  results: MonkeyTypeResult[],
+  kind: "time" | "words"
+): StaminaSummary {
+  const orderedLengths =
+    kind === "time" ? ["15", "30", "60", "120"] : ["10", "25", "50", "100"];
+  const suffix = kind === "time" ? "s" : "w";
+
+  const rawPoints: Omit<StaminaPoint, "retentionPct">[] = [];
+
+  for (const len of orderedLengths) {
+    const matching = results.filter(
+      (r) => String(r.mode) === kind && String(r.mode2) === len
+    );
+    if (matching.length === 0) continue;
+
+    let sumWpm = 0;
+    let bestWpm = 0;
+    let sumAcc = 0;
+    let sumCons = 0;
+    let consCount = 0;
+
+    for (const r of matching) {
+      sumWpm += r.wpm;
+      if (r.wpm > bestWpm) bestWpm = r.wpm;
+      sumAcc += r.acc;
+      if (r.consistency > 0) {
+        sumCons += r.consistency;
+        consCount++;
+      }
+    }
+
+    rawPoints.push({
+      label: `${len}${suffix}`,
+      mode2: len,
+      avgWpm: round1(sumWpm / matching.length),
+      bestWpm: round1(bestWpm),
+      avgAcc: round1(sumAcc / matching.length),
+      avgConsistency: consCount > 0 ? round1(sumCons / consCount) : 0,
+      tests: matching.length,
+    });
+  }
+
+  if (rawPoints.length === 0) {
+    return {
+      kind,
+      points: [],
+      staminaScore: null,
+      dropOffWpm: null,
+      shortestLabel: null,
+      longestLabel: null,
+      verdict: "Not enough data",
+    };
+  }
+
+  const baselineAvg = rawPoints[0].avgWpm || 1;
+  const points: StaminaPoint[] = rawPoints.map((pt) => ({
+    ...pt,
+    retentionPct: Math.round((pt.avgWpm / baselineAvg) * 100),
+  }));
+
+  if (points.length < 2) {
+    return {
+      kind,
+      points,
+      staminaScore: null,
+      dropOffWpm: null,
+      shortestLabel: points[0].label,
+      longestLabel: null,
+      verdict: "Try a longer test length to measure stamina",
+    };
+  }
+
+  const shortest = points[0];
+  const longest = points[points.length - 1];
+  const staminaScore = Math.round((longest.avgWpm / (shortest.avgWpm || 1)) * 100);
+  const dropOffWpm = round1(longest.avgWpm - shortest.avgWpm);
+
+  let verdict = "High drop-off";
+  if (staminaScore >= 94) verdict = "Iron endurance";
+  else if (staminaScore >= 86) verdict = "Solid pacing";
+  else if (staminaScore >= 76) verdict = "Sprint-leaning";
+
+  return {
+    kind,
+    points,
+    staminaScore,
+    dropOffWpm,
+    shortestLabel: shortest.label,
+    longestLabel: longest.label,
+    verdict,
+  };
 }

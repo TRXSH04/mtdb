@@ -7,7 +7,9 @@ import {
   KeyRound,
   Keyboard,
   RefreshCw,
+  Search,
   Terminal,
+  User,
   X,
 } from "lucide-react";
 
@@ -17,6 +19,7 @@ interface WelcomeModalProps {
   onClose: () => void;
   onConnectApeKey: (apeKey: string) => Promise<void>;
   onImportCsvFile: (file: File) => Promise<void>;
+  onPreviewUsername: (username: string) => Promise<string | null>;
 }
 
 export function WelcomeModal({
@@ -25,8 +28,12 @@ export function WelcomeModal({
   onClose,
   onConnectApeKey,
   onImportCsvFile,
+  onPreviewUsername,
 }: WelcomeModalProps) {
   const [apeKey, setApeKey] = useState("");
+  const [username, setUsername] = useState("");
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const csvInputRef = useRef<HTMLInputElement>(null);
 
   const handleConnect = async (e: React.FormEvent) => {
@@ -35,6 +42,25 @@ export function WelcomeModal({
     await onConnectApeKey(apeKey.trim());
     setApeKey("");
     onClose();
+  };
+
+  const handlePreview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = username.trim();
+    if (!clean) return;
+    setPreviewError(null);
+    setPreviewLoading(true);
+    try {
+      const err = await onPreviewUsername(clean);
+      if (err) {
+        setPreviewError(err);
+      } else {
+        setUsername("");
+        onClose();
+      }
+    } finally {
+      setPreviewLoading(false);
+    }
   };
 
   return (
@@ -46,7 +72,7 @@ export function WelcomeModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
-          className="fixed inset-0 z-[65] flex items-center justify-center p-4"
+          className="fixed inset-0 z-[65] flex items-center justify-center p-4 overflow-y-auto"
           style={{ backgroundColor: "rgba(0, 0, 0, 0.62)" }}
           onClick={onClose}
         >
@@ -56,7 +82,7 @@ export function WelcomeModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ type: "spring", stiffness: 380, damping: 30 }}
-            className="surface-elevated w-full max-w-2xl rounded-3xl overflow-hidden shadow-2xl"
+            className="surface-elevated w-full max-w-2xl rounded-3xl overflow-hidden shadow-2xl my-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <input
@@ -101,118 +127,200 @@ export function WelcomeModal({
               </button>
             </div>
 
-            {/* Two connection paths */}
-            <div className="px-6 pb-5 grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Option 1: ApeKey */}
+            <div className="px-6 pb-5 space-y-4">
+              {/* Instant Public Profile Preview (No ApeKey needed) */}
               <div
-                className="rounded-2xl p-5 border flex flex-col justify-between gap-4"
-                style={{ backgroundColor: "var(--bg-color)" }}
+                className="rounded-2xl p-4 sm:p-5 border space-y-3"
+                style={{
+                  backgroundColor: "var(--bg-color)",
+                  borderColor:
+                    "color-mix(in srgb, var(--main-color) 32%, transparent)",
+                }}
               >
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-sm font-semibold">
-                      <KeyRound className="w-4 h-4 text-main" />
-                      <span>Live Sync (ApeKey)</span>
-                    </div>
-                    <span
-                      className="text-[10px] font-mono-num px-2 py-0.5 rounded-full"
-                      style={{
-                        backgroundColor:
-                          "color-mix(in srgb, var(--main-color) 16%, transparent)",
-                        color: "var(--main-color)",
-                      }}
-                    >
-                      recommended
-                    </span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-semibold">
+                    <User className="w-4 h-4 text-main" />
+                    <span>Quick Preview by Username</span>
                   </div>
-
-                  <ol className="space-y-1.5 text-xs text-sub list-decimal list-inside leading-relaxed">
-                    <li>
-                      Open MonkeyType →{" "}
-                      <span className="font-mono-num text-[color:var(--text-color)]">
-                        Settings → Account → Ape Keys
-                      </span>
-                    </li>
-                    <li>
-                      Create a key and switch its{" "}
-                      <span className="text-[color:var(--text-color)]">
-                        Active
-                      </span>{" "}
-                      toggle on
-                    </li>
-                    <li>Paste it below to sync your tests & presets</li>
-                  </ol>
+                  <span
+                    className="text-[10px] font-mono-num px-2 py-0.5 rounded-full"
+                    style={{
+                      backgroundColor:
+                        "color-mix(in srgb, var(--main-color) 16%, transparent)",
+                      color: "var(--main-color)",
+                    }}
+                  >
+                    no ApeKey needed
+                  </span>
                 </div>
 
-                <form onSubmit={handleConnect} className="space-y-2">
-                  <input
-                    type="password"
-                    value={apeKey}
-                    onChange={(e) => setApeKey(e.target.value)}
-                    placeholder="Paste your ApeKey..."
-                    className="w-full px-3.5 py-2 rounded-full text-xs font-mono-num border outline-none"
+                <p className="text-xs text-sub leading-relaxed">
+                  Enter any public MonkeyType username to preview PBs, streak,
+                  and totals instantly — upgrade to full history anytime.
+                </p>
+
+                <form
+                  onSubmit={handlePreview}
+                  className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
+                >
+                  <div className="relative flex-1">
+                    <Search className="w-3.5 h-3.5 text-sub absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={username}
+                      onChange={(e) => {
+                        setUsername(e.target.value);
+                        if (previewError) setPreviewError(null);
+                      }}
+                      placeholder="Your MonkeyType username..."
+                      className="w-full pl-9 pr-3.5 py-2 rounded-full text-xs font-mono-num border outline-none focus:border-[color:var(--main-color)]"
+                      style={{
+                        backgroundColor: "var(--sub-alt-color)",
+                        color: "var(--text-color)",
+                      }}
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={previewLoading || !username.trim()}
+                    className="px-4 py-2 rounded-full text-xs font-semibold bg-main inline-flex items-center justify-center gap-1.5 transition-all active:scale-95 disabled:opacity-50 shrink-0"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${
+                        previewLoading ? "animate-spin" : ""
+                      }`}
+                    />
+                    <span>
+                      {previewLoading ? "Loading..." : "Preview Profile"}
+                    </span>
+                  </button>
+                </form>
+
+                {previewError && (
+                  <p
+                    className="text-xs font-mono-num"
+                    style={{ color: "var(--error-color)" }}
+                  >
+                    {previewError}
+                  </p>
+                )}
+              </div>
+
+              {/* Two full-analytics connection paths */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Option 1: ApeKey */}
+                <div
+                  className="rounded-2xl p-5 border flex flex-col justify-between gap-4"
+                  style={{ backgroundColor: "var(--bg-color)" }}
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-sm font-semibold">
+                        <KeyRound className="w-4 h-4 text-main" />
+                        <span>Live Sync (ApeKey)</span>
+                      </div>
+                      <span
+                        className="text-[10px] font-mono-num px-2 py-0.5 rounded-full"
+                        style={{
+                          backgroundColor:
+                            "color-mix(in srgb, var(--main-color) 16%, transparent)",
+                          color: "var(--main-color)",
+                        }}
+                      >
+                        full stats
+                      </span>
+                    </div>
+
+                    <ol className="space-y-1.5 text-xs text-sub list-decimal list-inside leading-relaxed">
+                      <li>
+                        Open MonkeyType →{" "}
+                        <span className="font-mono-num text-[color:var(--text-color)]">
+                          Settings → Account → Ape Keys
+                        </span>
+                      </li>
+                      <li>
+                        Create a key and switch its{" "}
+                        <span className="text-[color:var(--text-color)]">
+                          Active
+                        </span>{" "}
+                        toggle on
+                      </li>
+                      <li>Paste it below to sync your tests & presets</li>
+                    </ol>
+                  </div>
+
+                  <form onSubmit={handleConnect} className="space-y-2">
+                    <input
+                      type="password"
+                      value={apeKey}
+                      onChange={(e) => setApeKey(e.target.value)}
+                      placeholder="Paste your ApeKey..."
+                      className="w-full px-3.5 py-2 rounded-full text-xs font-mono-num border outline-none"
+                      style={{
+                        backgroundColor: "var(--sub-alt-color)",
+                        color: "var(--text-color)",
+                      }}
+                    />
+                    <button
+                      type="submit"
+                      disabled={syncing || !apeKey.trim()}
+                      className="w-full py-2 px-4 rounded-full text-xs font-semibold bg-main inline-flex items-center justify-center gap-1.5 transition-all active:scale-95 disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 ${
+                          syncing ? "animate-spin" : ""
+                        }`}
+                      />
+                      <span>{syncing ? "Syncing..." : "Connect & Sync"}</span>
+                    </button>
+                  </form>
+                </div>
+
+                {/* Option 2: CSV Import */}
+                <div
+                  className="rounded-2xl p-5 border flex flex-col justify-between gap-4"
+                  style={{ backgroundColor: "var(--bg-color)" }}
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2 text-sm font-semibold">
+                      <FileSpreadsheet className="w-4 h-4 text-main" />
+                      <span>Import CSV History</span>
+                    </div>
+
+                    <ol className="space-y-1.5 text-xs text-sub list-decimal list-inside leading-relaxed">
+                      <li>
+                        Open MonkeyType →{" "}
+                        <span className="font-mono-num text-[color:var(--text-color)]">
+                          Account → Export CSV
+                        </span>
+                      </li>
+                      <li>
+                        Download your{" "}
+                        <span className="font-mono-num text-[color:var(--text-color)]">
+                          results.csv
+                        </span>{" "}
+                        file
+                      </li>
+                      <li>
+                        Import it here — includes tests older than the
+                        1,000-test API limit
+                      </li>
+                    </ol>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => csvInputRef.current?.click()}
+                    className="w-full py-2 px-4 rounded-full text-xs font-semibold border hover:border-[color:var(--main-color)] transition-all active:scale-95 inline-flex items-center justify-center gap-1.5"
                     style={{
                       backgroundColor: "var(--sub-alt-color)",
                       color: "var(--text-color)",
                     }}
-                  />
-                  <button
-                    type="submit"
-                    disabled={syncing || !apeKey.trim()}
-                    className="w-full py-2 px-4 rounded-full text-xs font-semibold bg-main inline-flex items-center justify-center gap-1.5 transition-all active:scale-95 disabled:opacity-50"
                   >
-                    <RefreshCw
-                      className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`}
-                    />
-                    <span>{syncing ? "Syncing..." : "Connect & Sync"}</span>
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-main" />
+                    <span>Choose CSV File</span>
                   </button>
-                </form>
-              </div>
-
-              {/* Option 2: CSV Import */}
-              <div
-                className="rounded-2xl p-5 border flex flex-col justify-between gap-4"
-                style={{ backgroundColor: "var(--bg-color)" }}
-              >
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2 text-sm font-semibold">
-                    <FileSpreadsheet className="w-4 h-4 text-main" />
-                    <span>Import CSV History</span>
-                  </div>
-
-                  <ol className="space-y-1.5 text-xs text-sub list-decimal list-inside leading-relaxed">
-                    <li>
-                      Open MonkeyType →{" "}
-                      <span className="font-mono-num text-[color:var(--text-color)]">
-                        Account → Export CSV
-                      </span>
-                    </li>
-                    <li>
-                      Download your{" "}
-                      <span className="font-mono-num text-[color:var(--text-color)]">
-                        results.csv
-                      </span>{" "}
-                      file
-                    </li>
-                    <li>
-                      Import it here — includes tests older than the 1,000-test
-                      API limit
-                    </li>
-                  </ol>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => csvInputRef.current?.click()}
-                  className="w-full py-2 px-4 rounded-full text-xs font-semibold border hover:border-[color:var(--main-color)] transition-all active:scale-95 inline-flex items-center justify-center gap-1.5"
-                  style={{
-                    backgroundColor: "var(--sub-alt-color)",
-                    color: "var(--text-color)",
-                  }}
-                >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-main" />
-                  <span>Choose CSV File</span>
-                </button>
               </div>
             </div>
 

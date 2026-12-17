@@ -91,9 +91,29 @@ export interface AppSettings {
   recentComparedUsers?: string[];
 }
 
+export interface PublicProfilePb {
+  wpm: number;
+  acc: number;
+  raw: number;
+}
+
+export interface PublicProfilePreview {
+  name: string;
+  addedAt: number | null;
+  completedTests: number;
+  timeTyping: number;
+  streak: number;
+  maxStreak: number;
+  bestWpm: number;
+  timePbs: Record<string, PublicProfilePb | null>;
+  wordsPbs: Record<string, PublicProfilePb | null>;
+  fetchedAt: number;
+}
+
 export interface StoreData {
   apeKey: string;
   profile: MonkeyTypeProfile | null;
+  publicPreview?: PublicProfilePreview | null;
   results: MonkeyTypeResult[];
   deletedIds: string[];
   goals: PersonalGoal[];

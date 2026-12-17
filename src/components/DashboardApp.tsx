@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   HelpCircle,
   History,
+  KeyRound,
   Keyboard,
   LayoutDashboard,
   Palette,
@@ -21,6 +22,7 @@ import type {
   MonkeyTypePreset,
   MonkeyTypeResult,
   PersonalGoal,
+  PublicProfilePreview,
   StoreData,
   ThemeDefinition,
 } from "@/types/mtdb";
@@ -29,6 +31,8 @@ import {
   computeOverviewKpis,
   computePbMatrix,
   getModeLabel,
+  type OverviewKpis,
+  type PbMatrixRow,
 } from "@/lib/analytics";
 import { computeAchievements } from "@/lib/achievements";
 import { applyThemeToDocument, getThemeByName } from "@/lib/themes";
@@ -107,6 +111,80 @@ interface ToastState {
   kind: "info" | "error";
 }
 
+function buildPreviewPbMatrix(preview: PublicProfilePreview): PbMatrixRow[] {
+  const rows: PbMatrixRow[] = [];
+  for (const sec of ["15", "30", "60", "120"]) {
+    const entry = preview.timePbs[sec];
+    if (!entry) continue;
+    rows.push({
+      key: `time|${sec}|public|false|false`,
+      mode: "time",
+      mode2: sec,
+      language: "english",
+      punctuation: false,
+      numbers: false,
+      bestWpm: entry.wpm,
+      bestRaw: entry.raw,
+      accAtPb: entry.acc,
+      consistencyAtPb: 0,
+      avgWpm: entry.wpm,
+      testCount: 1,
+      pbTimestamp: preview.fetchedAt,
+    });
+  }
+  for (const cnt of ["10", "25", "50", "100"]) {
+    const entry = preview.wordsPbs[cnt];
+    if (!entry) continue;
+    rows.push({
+      key: `words|${cnt}|public|false|false`,
+      mode: "words",
+      mode2: cnt,
+      language: "english",
+      punctuation: false,
+      numbers: false,
+      bestWpm: entry.wpm,
+      bestRaw: entry.raw,
+      accAtPb: entry.acc,
+      consistencyAtPb: 0,
+      avgWpm: entry.wpm,
+      testCount: 1,
+      pbTimestamp: preview.fetchedAt,
+    });
+  }
+  return rows;
+}
+
+function buildPreviewKpis(preview: PublicProfilePreview): OverviewKpis {
+  const pbRows = buildPreviewPbMatrix(preview);
+  const topRow = pbRows.reduce<PbMatrixRow | null>(
+    (best, row) => (!best || row.bestWpm > best.bestWpm ? row : best),
+    null
+  );
+  const avgPbAcc =
+    pbRows.length > 0
+      ? Math.round(
+          (pbRows.reduce((s, r) => s + r.accAtPb, 0) / pbRows.length) * 10
+        ) / 10
+      : 0;
+
+  return {
+    totalTests: preview.completedTests,
+    bestWpm: preview.bestWpm,
+    bestWpmMeta: topRow
+      ? `${getModeLabel({ mode: topRow.mode, mode2: topRow.mode2 })} · public PB`
+      : "Public profile",
+    bestResultId: null,
+    avgWpm: 0,
+    recentAvgWpm: 0,
+    wpmTrendDelta: 0,
+    avgAcc: avgPbAcc,
+    recentAvgAcc: avgPbAcc,
+    avgConsistency: 0,
+    totalTimeSeconds: preview.timeTyping,
+    currentStreakDays: preview.streak,
+  };
+}
+
 export function DashboardApp() {
   const [store, setStore] = useState<StoreData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -174,7 +252,12 @@ export function DashboardApp() {
           getThemeByName(loaded.settings.theme, loaded.customThemes)
         );
         applyFontToDocument(loaded.settings.fontFamily);
-        if (!loaded.settings.hasSeenIntro && !loaded.apeKey && loaded.results.length === 0) {
+        if (
+          !loaded.settings.hasSeenIntro &&
+          !loaded.apeKey &&
+          loaded.results.length === 0 &&
+          !loaded.publicPreview
+        ) {
           setWelcomeOpen(true);
         }
       })
@@ -270,6 +353,7 @@ export function DashboardApp() {
             profile: data.profile
               ? { ...(prev.profile ?? { name: "MonkeyType User" }), ...data.profile }
               : prev.profile,
+            publicPreview: merged.length > 0 ? null : prev.publicPreview,
             results: merged,
             presets: nextPresets,
             lastSyncAt: Date.now(),
@@ -336,6 +420,59 @@ export function DashboardApp() {
       settings: { ...prev.settings, hasSeenIntro: true },
     }));
   }, [commitStore]);
+
+  const handlePreviewPublicProfile = useCallback(
+    async (username: string): Promise<string | null> => {
+      try {
+        const res = await fetch(
+          `/api/compare/${encodeURIComponent(username.trim())}`
+        );
+        const data = await res.json();
+        if (!res.ok) {
+          return data.error || `Could not find "${username}" on MonkeyType.`;
+        }
+        const preview: PublicProfilePreview = {
+          name: data.name,
+          addedAt: data.addedAt ?? null,
+          completedTests: data.completedTests ?? 0,
+          timeTyping: data.timeTyping ?? 0,
+          streak: data.streak ?? 0,
+          maxStreak: data.maxStreak ?? 0,
+          bestWpm: data.bestWpm ?? 0,
+          timePbs: data.timePbs ?? {},
+          wordsPbs: data.wordsPbs ?? {},
+          fetchedAt: Date.now(),
+        };
+        commitStore((prev) => ({
+          ...prev,
+          publicPreview: preview,
+          settings: {
+            ...prev.settings,
+            demoMode: false,
+            hasSeenIntro: true,
+          },
+        }));
+        setActiveTab("overview");
+        showToast(`Previewing public profile: ${preview.name}`);
+        return null;
+      } catch {
+        return "Network error while loading MonkeyType profile.";
+      }
+    },
+    [commitStore, showToast]
+  );
+
+  const handleExitPublicPreview = useCallback(() => {
+    commitStore((prev) => ({
+      ...prev,
+      publicPreview: null,
+      settings: {
+        ...prev.settings,
+        demoMode: prev.results.length === 0 ? true : prev.settings.demoMode,
+      },
+    }));
+    showToast("Exited public profile preview");
+  }, [commitStore, showToast]);
 
   // Global Keyboard Shortcuts: Esc, 1-4, R, S
   useEffect(() => {
@@ -525,6 +662,7 @@ export function DashboardApp() {
           );
           return {
             ...prev,
+            publicPreview: null,
             results: merged,
             settings: {
               ...prev.settings,
@@ -575,6 +713,7 @@ export function DashboardApp() {
         commitStore((prev) => ({
           ...prev,
           profile: parsed.profile ?? prev.profile,
+          publicPreview: (parsed.results?.length ?? 0) > 0 ? null : prev.publicPreview,
           results: parsed.results ?? prev.results,
           deletedIds: Array.isArray(parsed.deletedIds)
             ? parsed.deletedIds
@@ -701,7 +840,11 @@ export function DashboardApp() {
     [commitStore, showToast]
   );
 
-  // Derive active results & profile (demo vs live)
+  // Derive active results & profile (demo vs public preview vs live)
+  const isPublicPreview = Boolean(
+    store?.publicPreview && !store.settings.demoMode && store.results.length === 0
+  );
+
   const activeResults = useMemo(() => {
     if (!store) return [];
     const deletedSet = new Set(store.deletedIds);
@@ -711,9 +854,24 @@ export function DashboardApp() {
     return store.results.filter((r) => !deletedSet.has(r._id));
   }, [store, demoData.results]);
 
-  const activeProfile = store?.settings.demoMode
-    ? demoData.profile
-    : store?.profile ?? null;
+  const activeProfile = useMemo(() => {
+    if (!store) return null;
+    if (store.settings.demoMode) return demoData.profile;
+    if (isPublicPreview && store.publicPreview) {
+      return {
+        name: store.publicPreview.name,
+        addedAt: store.publicPreview.addedAt ?? undefined,
+        streak: store.publicPreview.streak,
+        maxStreak: store.publicPreview.maxStreak,
+        typingStats: {
+          completedTests: store.publicPreview.completedTests,
+          startedTests: store.publicPreview.completedTests,
+          timeTyping: store.publicPreview.timeTyping,
+        },
+      };
+    }
+    return store.profile ?? null;
+  }, [store, demoData.profile, isPublicPreview]);
 
   const filteredResults = useMemo(() => {
     if (modeFilter === "all") return activeResults;
@@ -723,14 +881,19 @@ export function DashboardApp() {
     );
   }, [activeResults, modeFilter]);
 
-  const kpis = useMemo(
-    () => computeOverviewKpis(filteredResults),
-    [filteredResults]
-  );
-  const pbMatrix = useMemo(
-    () => computePbMatrix(activeResults),
-    [activeResults]
-  );
+  const kpis = useMemo(() => {
+    if (isPublicPreview && store?.publicPreview) {
+      return buildPreviewKpis(store.publicPreview);
+    }
+    return computeOverviewKpis(filteredResults);
+  }, [isPublicPreview, store?.publicPreview, filteredResults]);
+
+  const pbMatrix = useMemo(() => {
+    if (isPublicPreview && store?.publicPreview) {
+      return buildPreviewPbMatrix(store.publicPreview);
+    }
+    return computePbMatrix(activeResults);
+  }, [isPublicPreview, store?.publicPreview, activeResults]);
   const goalProgress = useMemo(
     () => computeGoalProgress(store?.goals ?? [], activeResults),
     [store?.goals, activeResults]
@@ -837,13 +1000,27 @@ export function DashboardApp() {
                       demo
                     </span>
                   )}
+                  {isPublicPreview && (
+                    <span
+                      className="text-[11px] font-mono-num px-2 py-0.5 rounded-full"
+                      style={{
+                        backgroundColor:
+                          "color-mix(in srgb, var(--main-color) 16%, transparent)",
+                        color: "var(--main-color)",
+                      }}
+                    >
+                      preview
+                    </span>
+                  )}
                 </div>
                 <div className="text-xs text-sub">
-                  {store.lastSyncAt && !store.settings.demoMode
+                  {store.lastSyncAt && !store.settings.demoMode && !isPublicPreview
                     ? `Synced ${new Date(store.lastSyncAt).toLocaleTimeString([], {
                         hour: "2-digit",
                         minute: "2-digit",
                       })}`
+                    : isPublicPreview && store.publicPreview
+                    ? `Public profile · ${store.publicPreview.name}`
                     : store.settings.demoMode
                     ? "Previewing sample typing data"
                     : "Connect ApeKey to sync"}
@@ -990,10 +1167,10 @@ export function DashboardApp() {
           </div>
 
           <div className="flex items-center gap-2 text-xs text-sub">
-            {store.settings.demoMode && (
+            {(store.settings.demoMode || isPublicPreview) && (
               <button
                 type="button"
-                onClick={() => setSettingsOpen(true)}
+                onClick={() => setWelcomeOpen(true)}
                 className="px-3.5 py-1.5 rounded-full font-semibold transition-all hover:opacity-90 active:scale-95"
                 style={{
                   backgroundColor:
@@ -1001,7 +1178,7 @@ export function DashboardApp() {
                   color: "var(--main-color)",
                 }}
               >
-                Connect your ApeKey →
+                {isPublicPreview ? "Unlock Full History →" : "Connect Account →"}
               </button>
             )}
             <button
@@ -1032,6 +1209,9 @@ export function DashboardApp() {
                   kpis={kpis}
                   pbMatrix={pbMatrix}
                   goalProgress={goalProgress}
+                  publicPreview={isPublicPreview ? store.publicPreview : null}
+                  onOpenWelcome={() => setWelcomeOpen(true)}
+                  onExitPublicPreview={handleExitPublicPreview}
                   onNavigate={setActiveTab}
                   onInspectMode={(nextMode) => {
                     setModeFilter(nextMode);
@@ -1041,24 +1221,95 @@ export function DashboardApp() {
                 />
               )}
 
-              {activeTab === "progress" && (
-                <ProgressSection
-                  results={filteredResults}
-                  allResults={activeResults}
-                  onInspectTestById={inspectTestById}
-                />
-              )}
+              {activeTab === "progress" &&
+                (isPublicPreview ? (
+                  <section className="surface-card rounded-3xl p-10 text-center space-y-4">
+                    <div
+                      className="w-12 h-12 rounded-2xl mx-auto flex items-center justify-center"
+                      style={{
+                        backgroundColor:
+                          "color-mix(in srgb, var(--main-color) 16%, transparent)",
+                        color: "var(--main-color)",
+                      }}
+                    >
+                      <KeyRound className="w-5 h-5" />
+                    </div>
+                    <div className="space-y-1.5 max-w-md mx-auto">
+                      <h2 className="text-base font-semibold">
+                        Progress charts need individual test history
+                      </h2>
+                      <p className="text-xs text-sub leading-relaxed">
+                        You&apos;re currently previewing{" "}
+                        <span className="font-mono-num text-[color:var(--text-color)]">
+                          {store.publicPreview?.name}
+                        </span>
+                        &apos;s public profile. Connect an ApeKey or import your
+                        MonkeyType CSV to unlock trendlines, stamina analysis,
+                        and WPM distributions.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setWelcomeOpen(true)}
+                      className="px-5 py-2 rounded-full text-xs font-semibold bg-main inline-flex items-center gap-1.5 transition-all active:scale-95"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      <span>Connect ApeKey or Import CSV</span>
+                    </button>
+                  </section>
+                ) : (
+                  <ProgressSection
+                    results={filteredResults}
+                    allResults={activeResults}
+                    onInspectTestById={inspectTestById}
+                  />
+                ))}
 
-              {activeTab === "history" && (
-                <HistorySection
-                  results={filteredResults}
-                  deletedCount={store.deletedIds.length}
-                  onDeleteResult={handleDeleteResult}
-                  onBulkDeleteResults={handleBulkDeleteResults}
-                  onRequestConfirm={setConfirmReq}
-                  onInspectTest={setInspectedTest}
-                />
-              )}
+              {activeTab === "history" &&
+                (isPublicPreview ? (
+                  <section className="surface-card rounded-3xl p-10 text-center space-y-4">
+                    <div
+                      className="w-12 h-12 rounded-2xl mx-auto flex items-center justify-center"
+                      style={{
+                        backgroundColor:
+                          "color-mix(in srgb, var(--main-color) 16%, transparent)",
+                        color: "var(--main-color)",
+                      }}
+                    >
+                      <KeyRound className="w-5 h-5" />
+                    </div>
+                    <div className="space-y-1.5 max-w-md mx-auto">
+                      <h2 className="text-base font-semibold">
+                        Test history requires ApeKey or CSV
+                      </h2>
+                      <p className="text-xs text-sub leading-relaxed">
+                        MonkeyType&apos;s public profile API only returns PBs
+                        and totals. Connect an ApeKey or upload your{" "}
+                        <span className="font-mono-num text-[color:var(--text-color)]">
+                          results.csv
+                        </span>{" "}
+                        to search, filter, and clean up individual runs.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setWelcomeOpen(true)}
+                      className="px-5 py-2 rounded-full text-xs font-semibold bg-main inline-flex items-center gap-1.5 transition-all active:scale-95"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      <span>Connect ApeKey or Import CSV</span>
+                    </button>
+                  </section>
+                ) : (
+                  <HistorySection
+                    results={filteredResults}
+                    deletedCount={store.deletedIds.length}
+                    onDeleteResult={handleDeleteResult}
+                    onBulkDeleteResults={handleBulkDeleteResults}
+                    onRequestConfirm={setConfirmReq}
+                    onInspectTest={setInspectedTest}
+                  />
+                ))}
 
               {activeTab === "goals" && (
                 <GoalsSection
@@ -1074,7 +1325,7 @@ export function DashboardApp() {
               {activeTab === "compare" && (
                 <CompareSection
                   profile={activeProfile}
-                  kpis={computeOverviewKpis(activeResults)}
+                  kpis={isPublicPreview ? kpis : computeOverviewKpis(activeResults)}
                   results={activeResults}
                   recentUsers={store.settings.recentComparedUsers ?? []}
                   onSaveRecentUser={(username) => {
@@ -1341,6 +1592,7 @@ export function DashboardApp() {
           await handleSync(false, key);
         }}
         onImportCsvFile={handleImportCsvFile}
+        onPreviewUsername={handlePreviewPublicProfile}
       />
 
       {/* Floating Corner Pill: Share your stats! */}

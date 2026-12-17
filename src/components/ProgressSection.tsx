@@ -17,7 +17,14 @@ import {
   YAxis,
   ZAxis,
 } from "recharts";
-import { Award, BarChart3, Crosshair, GitCompare, TrendingUp } from "lucide-react";
+import {
+  Award,
+  BarChart3,
+  Crosshair,
+  Gauge,
+  GitCompare,
+  TrendingUp,
+} from "lucide-react";
 import { AnimatedNumber } from "@/components/AnimatedNumber";
 import type { MonkeyTypeResult } from "@/types/mtdb";
 import {
@@ -25,6 +32,7 @@ import {
   computeLanguageComparison,
   computeLearningCurve,
   computeModeComparison,
+  computeStaminaAnalysis,
   computeTrendSeries,
   computeWpmHistogram,
 } from "@/lib/analytics";
@@ -55,6 +63,7 @@ export function ProgressSection({
   const [showAcc, setShowAcc] = useState(true);
   const [showPbLine, setShowPbLine] = useState(true);
   const [compareBy, setCompareBy] = useState<"mode" | "language">("mode");
+  const [staminaKind, setStaminaKind] = useState<"time" | "words">("time");
 
   const rangedResults = useMemo(() => {
     if (range === "all") return results;
@@ -85,6 +94,10 @@ export function ProgressSection({
         ? computeModeComparison(allResults)
         : computeLanguageComparison(allResults),
     [allResults, compareBy]
+  );
+  const stamina = useMemo(
+    () => computeStaminaAnalysis(allResults, staminaKind),
+    [allResults, staminaKind]
   );
 
   return (
@@ -519,6 +532,187 @@ export function ProgressSection({
             )}
           </div>
         </div>
+      </section>
+
+      {/* Stamina & Drop-off Analysis */}
+      <section className="surface-card rounded-3xl p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Gauge className="w-4 h-4 text-main" />
+            <div>
+              <h2 className="text-base font-semibold">
+                Stamina & Pace Drop-off
+              </h2>
+              <p className="text-xs text-sub">
+                How well you hold your speed across longer test lengths
+              </p>
+            </div>
+          </div>
+
+          <div
+            className="inline-flex p-1 rounded-full"
+            style={{
+              backgroundColor:
+                "color-mix(in srgb, var(--bg-color) 65%, transparent)",
+            }}
+          >
+            {(
+              [
+                { id: "time", label: "Time (15s→120s)" },
+                { id: "words", label: "Words (10w→100w)" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setStaminaKind(opt.id)}
+                className="px-3.5 py-1 rounded-full text-xs font-mono-num transition-colors"
+                style={{
+                  backgroundColor:
+                    staminaKind === opt.id ? "var(--main-color)" : "transparent",
+                  color:
+                    staminaKind === opt.id
+                      ? "var(--bg-color)"
+                      : "var(--sub-color)",
+                }}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {stamina.points.length === 0 ? (
+          <div className="py-10 text-center text-sm text-sub">
+            No {staminaKind} tests recorded yet.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-center">
+            <div className="h-[220px] lg:col-span-2">
+              <ResponsiveContainer width="100%" height="100%">
+                <ComposedChart
+                  data={stamina.points}
+                  margin={{ top: 10, right: 12, left: -14, bottom: 0 }}
+                >
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke="var(--sub-color)"
+                    strokeOpacity={0.12}
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fill: "var(--sub-color)", fontSize: 12 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tick={{ fill: "var(--sub-color)", fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                    domain={[
+                      0,
+                      (dataMax: number) => Math.ceil(dataMax + 12),
+                    ]}
+                  />
+                  <Tooltip
+                    contentStyle={TOOLTIP_STYLE}
+                    formatter={(value: unknown, name: unknown) => [
+                      name === "Retention"
+                        ? `${value}%`
+                        : `${value} wpm`,
+                      String(name),
+                    ]}
+                  />
+                  <Bar
+                    dataKey="avgWpm"
+                    name="Avg WPM"
+                    fill="var(--main-color)"
+                    fillOpacity={0.38}
+                    radius={[12, 12, 4, 4]}
+                    maxBarSize={44}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="bestWpm"
+                    name="Best WPM"
+                    stroke="var(--main-color)"
+                    strokeWidth={2.5}
+                    dot={{ r: 4, fill: "var(--main-color)" }}
+                  />
+                </ComposedChart>
+              </ResponsiveContainer>
+            </div>
+
+            <div className="space-y-3">
+              <div
+                className="rounded-2xl p-4 space-y-1.5"
+                style={{
+                  backgroundColor:
+                    "color-mix(in srgb, var(--bg-color) 55%, transparent)",
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs text-sub">Speed retention</span>
+                  <span
+                    className="text-[11px] font-mono-num px-2.5 py-0.5 rounded-full"
+                    style={{
+                      backgroundColor:
+                        "color-mix(in srgb, var(--main-color) 16%, transparent)",
+                      color: "var(--main-color)",
+                    }}
+                  >
+                    {stamina.verdict}
+                  </span>
+                </div>
+
+                {stamina.staminaScore !== null ? (
+                  <>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-3xl font-mono-num font-bold text-main">
+                        {stamina.staminaScore}%
+                      </span>
+                      <span className="text-xs font-mono-num text-sub">
+                        {stamina.dropOffWpm !== null && stamina.dropOffWpm > 0
+                          ? `+${stamina.dropOffWpm}`
+                          : stamina.dropOffWpm}{" "}
+                        wpm ({stamina.shortestLabel} → {stamina.longestLabel})
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="text-xs text-sub pt-1">
+                    Complete tests in at least two {staminaKind} lengths to see
+                    your pace retention.
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                {stamina.points.map((pt) => (
+                  <div
+                    key={pt.label}
+                    className="flex items-center justify-between px-3.5 py-2 rounded-2xl text-xs font-mono-num"
+                    style={{
+                      backgroundColor:
+                        "color-mix(in srgb, var(--bg-color) 45%, transparent)",
+                    }}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold w-9">{pt.label}</span>
+                      <span className="text-sub">
+                        {pt.avgWpm} avg · {pt.avgAcc}% acc
+                      </span>
+                    </div>
+                    <span className="text-main font-semibold">
+                      {pt.retentionPct}%
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Mode & Language Comparison */}
